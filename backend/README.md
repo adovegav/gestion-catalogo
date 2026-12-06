@@ -1,0 +1,21 @@
+# Backend — API REST CatálogoPro
+
+API REST independiente desarrollada con **Node.js**, **Express**, **SQLite (`sql.js`)**, **JWT** y **CORS** para administrar **Categorías** y **Productos**.
+
+## Instalación y ejecución
+
+```bash
+npm install
+Copy-Item .env.example .env   # En Linux/macOS: cp .env.example .env
+npm start                     # o npm run dev para desarrollo
+```
+
+El servidor corre por defecto en `http://localhost:4000` y persiste la base de datos en `database/catalogo.sqlite`.
+
+## Variables de entorno
+
+- `PORT`: Puerto del servidor (default `4000`).
+- `JWT_SECRET`: Clave secreta para firmar tokens JWT.
+- `JWT_EXPIRES_IN`: Vigencia del token (default `8h`).
+- `CORS_ORIGIN`: Origen permitido del frontend (default `http://localhost:5173`).
+- `DB_PATH`: Ruta del archivo SQLite (default `./database/catalogo.sqlite`).
