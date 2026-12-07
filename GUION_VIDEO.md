@@ -5,14 +5,15 @@ Este guion cubre todos los puntos solicitados en la rúbrica para tu grabación 
 ---
 
 ## 1. Introducción y Estructura (0:00 - 0:45)
-- Muestra la carpeta raíz `gestion-catalogo` y explica que consta de **dos proyectos independientes**: `backend/` (Node.js + Express + SQLite) y `frontend/` (React + Vite).
+- Muestra la carpeta raíz `gestion-catalogo` y explica que consta de **dos proyectos independientes**: `backend/` (Node.js + Express + PostgreSQL) y `frontend/` (React + Vite).
 - Muestra brevemente el repositorio Git (`git branch -a` y `git log --oneline`) destacando las ramas `main`, `develop`, `feature/backend-api`, `feature/frontend-ui` y los commits realizados.
 
 ## 2. Instalación, Configuración y Ejecución (0:45 - 2:15)
 1. **Backend**:
-   - Muestra `backend/package.json` y `backend/.env.example` (explica `PORT=4000`, `JWT_SECRET`, `CORS_ORIGIN=http://localhost:5173`, `DB_PATH`).
+   - Muestra `backend/package.json`, `backend/database/schema.sql` y `backend/.env.example` (explica `PORT=4000`, `JWT_SECRET`, `CORS_ORIGIN=http://localhost:5173` y las variables `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_PASSWORD`, `PG_DATABASE`).
    - En terminal 1 dentro de `backend/`, ejecuta `npm install` (o muestra `node_modules` instalado) y luego `npm start`.
    - Muestra el mensaje en consola: `API REST escuchando en http://localhost:4000`.
+   - *(Opcional)* Muestra en pgAdmin / `psql` la base de datos `catalogo_db` con sus tablas `users`, `categories` y `products`.
 2. **Frontend**:
    - Muestra `frontend/package.json` y `frontend/.env.example` (`VITE_API_URL=http://localhost:4000/api`).
    - En terminal 2 dentro de `frontend/`, ejecuta `npm install` y luego `npm run dev`.

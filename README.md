@@ -1,6 +1,6 @@
 # CatálogoPro — Sistema de Gestión de Categorías y Productos
 
-Proyecto Full Stack desarrollado con arquitectura desacoplada: **dos proyectos independientes** (`backend` y `frontend`) que se comunican mediante peticiones **REST API** en formato JSON con autenticación **JWT** y persistencia relacional en **SQLite**.
+Proyecto Full Stack desarrollado con arquitectura desacoplada: **dos proyectos independientes** (`backend` y `frontend`) que se comunican mediante peticiones **REST API** en formato JSON con autenticación **JWT** y persistencia relacional en **PostgreSQL**.
 
 ---
 
@@ -8,7 +8,7 @@ Proyecto Full Stack desarrollado con arquitectura desacoplada: **dos proyectos i
 
 ```text
 gestion-catalogo/
-├── backend/          # API REST (Node.js + Express + SQLite + JWT + CORS)
+├── backend/          # API REST (Node.js + Express + PostgreSQL + JWT + CORS)
 ├── frontend/         # SPA React (Vite + HTML5 semántico + CSS3 Grid/Flexbox + Fetch API)
 ├── README.md         # Guía general de instalación, configuración y ejecución
 └── GUION_VIDEO.md    # Guion paso a paso para grabar el video demostrativo
@@ -16,6 +16,7 @@ gestion-catalogo/
 
 ### Requisitos previos
 - **Node.js** `v18.12.0` o superior (incluye `npm` `8.x` o superior).
+- **PostgreSQL** `15` o `18` (en ejecución en `localhost:5432` o servidor accesible).
 - **Git** para el control de versiones.
 - Navegador web moderno (Chrome, Edge, Firefox).
 
@@ -37,7 +38,7 @@ gestion-catalogo/
    - `dotenv`: carga de variables de entorno desde `.env`.
    - `bcryptjs`: encriptación segura de contraseñas.
    - `jsonwebtoken`: emisión y verificación de tokens JWT.
-   - `sql.js`: motor SQLite relacional con persistencia en disco (`database/catalogo.sqlite`).
+   - `pg`: cliente oficial de **PostgreSQL** (`node-postgres`) con pool de conexiones.
    - `nodemon` *(dev)*: reinicio automático en desarrollo.
 
 3. Crear el archivo de variables de entorno `.env` a partir de `.env.example`:
@@ -55,8 +56,14 @@ gestion-catalogo/
    JWT_SECRET=clave_secreta_catalogo_2026_cambiar_en_produccion
    JWT_EXPIRES_IN=8h
    CORS_ORIGIN=http://localhost:5173
-   DB_PATH=./database/catalogo.sqlite
+
+   PG_HOST=localhost
+   PG_PORT=5432
+   PG_USER=postgres
+   PG_PASSWORD=postgres
+   PG_DATABASE=catalogo_db
    ```
+   > También puedes consultar el esquema SQL de referencia en `backend/database/schema.sql`.
 
 4. Ejecutar el servidor Backend:
    - Modo producción / estándar:
@@ -68,7 +75,7 @@ gestion-catalogo/
      npm run dev
      ```
    El servidor quedará escuchando en `http://localhost:4000`.
-   > Al iniciar por primera vez, se crea automáticamente la base de datos SQLite en `backend/database/catalogo.sqlite` con las tablas (`users`, `categories`, `products`) y datos iniciales de demostración.
+   > Al iniciar por primera vez, si la base de datos `catalogo_db` no existe, el Backend la crea automáticamente en PostgreSQL junto con las tablas (`users`, `categories`, `products`) y los datos iniciales de demostración.
 
 ---
 
