@@ -1,45 +1,45 @@
 const { queryOne, queryAll } = require('../database/db');
 
 /**
- * Computes summary metrics for the dashboard from SQLite tables.
+ * Computes summary metrics for the dashboard from PostgreSQL tables.
  */
-function getDashboardStats(req, res) {
-  const categoryStats = queryOne(`
+async function getDashboardStats(req, res) {
+  const categoryStats = await queryOne(`
     SELECT
-      COUNT(*) AS total_categories,
-      SUM(CASE WHEN status = 'activa' THEN 1 ELSE 0 END) AS active_categories
+      COUNT(*)::int AS total_categories,
+      COALESCE(SUM(CASE WHEN status = 'activa' THEN 1 ELSE 0 END), 0)::int AS active_categories
     FROM categories
   `);
 
-  const productStats = queryOne(`
+  const productStats = await queryOne(`
     SELECT
-      COUNT(*) AS total_products,
-      COALESCE(SUM(stock), 0) AS total_stock,
-      COALESCE(SUM(price * stock), 0) AS inventory_value,
-      SUM(CASE WHEN stock <= 5 THEN 1 ELSE 0 END) AS low_stock_count
+      COUNT(*)::int AS total_products,
+      COALESCE(SUM(stock), 0)::int AS total_stock,
+      COALESCE(SUM(price * stock), 0)::float AS inventory_value,
+      COALESCE(SUM(CASE WHEN stock <= 5 THEN 1 ELSE 0 END), 0)::int AS low_stock_count
     FROM products
   `);
 
-  const categoriesDistribution = queryAll(`
+  const categoriesDistribution = await queryAll(`
     SELECT
       c.id,
       c.name,
       c.status,
-      COUNT(p.id) AS product_count,
-      COALESCE(SUM(p.stock), 0) AS total_units
+      COUNT(p.id)::int AS product_count,
+      COALESCE(SUM(p.stock), 0)::int AS total_units
     FROM categories c
     LEFT JOIN products p ON p.category_id = c.id
     GROUP BY c.id
     ORDER BY product_count DESC, c.name ASC
   `);
 
-  const lowStockProducts = queryAll(`
+  const lowStockProducts = await queryAll(`
     SELECT
       p.id,
       p.sku,
       p.name,
       p.stock,
-      p.price,
+      p.price::float AS price,
       c.name AS category_name
     FROM products p
     INNER JOIN categories c ON c.id = p.category_id
@@ -48,12 +48,12 @@ function getDashboardStats(req, res) {
     LIMIT 6
   `);
 
-  const recentProducts = queryAll(`
+  const recentProducts = await queryAll(`
     SELECT
       p.id,
       p.sku,
       p.name,
-      p.price,
+      p.price::float AS price,
       p.stock,
       c.name AS category_name,
       p.created_at
