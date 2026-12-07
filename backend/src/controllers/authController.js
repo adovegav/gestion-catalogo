@@ -6,7 +6,7 @@ const { queryOne, execute } = require('../database/db');
 /**
  * Authenticates a user and returns a signed JWT token.
  */
-function login(req, res) {
+async function login(req, res) {
   const { email, password } = req.body || {};
 
   if (!email || !password) {
@@ -16,8 +16,8 @@ function login(req, res) {
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
-  const user = queryOne(
-    'SELECT id, name, email, password_hash, role FROM users WHERE LOWER(email) = ?',
+  const user = await queryOne(
+    'SELECT id, name, email, password_hash, role FROM users WHERE LOWER(email) = $1',
     [normalizedEmail]
   );
 
@@ -48,7 +48,7 @@ function login(req, res) {
 /**
  * Registers a new user account with default admin role for catalog management.
  */
-function register(req, res) {
+async function register(req, res) {
   const { name, email, password } = req.body || {};
 
   if (!name || !email || !password) {
@@ -64,7 +64,10 @@ function register(req, res) {
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
-  const existing = queryOne('SELECT id FROM users WHERE LOWER(email) = ?', [normalizedEmail]);
+  const existing = await queryOne(
+    'SELECT id FROM users WHERE LOWER(email) = $1',
+    [normalizedEmail]
+  );
   if (existing) {
     return res.status(409).json({
       message: 'Ya existe una cuenta registrada con ese correo electrónico.',
@@ -72,18 +75,12 @@ function register(req, res) {
   }
 
   const passwordHash = bcrypt.hashSync(String(password), 10);
-  const result = execute(
-    'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)',
+  const result = await execute(
+    'INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, name, email, role',
     [String(name).trim(), normalizedEmail, passwordHash, 'admin']
   );
 
-  const user = {
-    id: result.lastInsertRowid,
-    name: String(name).trim(),
-    email: normalizedEmail,
-    role: 'admin',
-  };
-
+  const user = result.rows[0];
   const token = jwt.sign(user, config.jwtSecret, {
     expiresIn: config.jwtExpiresIn,
   });
@@ -98,9 +95,9 @@ function register(req, res) {
 /**
  * Returns the currently authenticated user's profile.
  */
-function getProfile(req, res) {
-  const user = queryOne(
-    'SELECT id, name, email, role, created_at FROM users WHERE id = ?',
+async function getProfile(req, res) {
+  const user = await queryOne(
+    'SELECT id, name, email, role, created_at FROM users WHERE id = $1',
     [req.user.id]
   );
 

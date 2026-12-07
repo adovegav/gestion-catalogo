@@ -1,4 +1,5 @@
 const express = require('express');
+const asyncHandler = require('../utils/asyncHandler');
 const {
   listCategories,
   getCategoryById,
@@ -12,10 +13,10 @@ const router = express.Router();
 
 router.use(authenticateToken);
 
-router.get('/', listCategories);
-router.get('/:id', getCategoryById);
-router.post('/', authorizeRoles('admin'), createCategory);
-router.put('/:id', authorizeRoles('admin'), updateCategory);
-router.delete('/:id', authorizeRoles('admin'), deleteCategory);
+router.get('/', asyncHandler(listCategories));
+router.get('/:id', asyncHandler(getCategoryById));
+router.post('/', authorizeRoles('admin'), asyncHandler(createCategory));
+router.put('/:id', authorizeRoles('admin'), asyncHandler(updateCategory));
+router.delete('/:id', authorizeRoles('admin'), asyncHandler(deleteCategory));
 
 module.exports = router;

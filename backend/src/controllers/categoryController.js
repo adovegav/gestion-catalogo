@@ -3,7 +3,7 @@ const { queryAll, queryOne, execute } = require('../database/db');
 /**
  * Lists all categories along with their product count and optional search filter.
  */
-function listCategories(req, res) {
+async function listCategories(req, res) {
   const search = req.query.search ? String(req.query.search).trim() : '';
   let sql = `
     SELECT
@@ -13,34 +13,33 @@ function listCategories(req, res) {
       c.status,
       c.created_at,
       c.updated_at,
-      COUNT(p.id) AS product_count
+      COUNT(p.id)::int AS product_count
     FROM categories c
     LEFT JOIN products p ON p.category_id = c.id
   `;
   const params = [];
 
   if (search) {
-    sql += ' WHERE LOWER(c.name) LIKE ? OR LOWER(c.description) LIKE ?';
-    const pattern = `%${search.toLowerCase()}%`;
-    params.push(pattern, pattern);
+    sql += ' WHERE LOWER(c.name) LIKE $1 OR LOWER(c.description) LIKE $1';
+    params.push(`%${search.toLowerCase()}%`);
   }
 
   sql += ' GROUP BY c.id ORDER BY c.id DESC';
 
-  const categories = queryAll(sql, params);
+  const categories = await queryAll(sql, params);
   return res.json(categories);
 }
 
 /**
  * Returns a single category by ID along with its related products.
  */
-function getCategoryById(req, res) {
+async function getCategoryById(req, res) {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ message: 'ID de categoría inválido.' });
   }
 
-  const category = queryOne(
+  const category = await queryOne(
     `
     SELECT
       c.id,
@@ -49,10 +48,10 @@ function getCategoryById(req, res) {
       c.status,
       c.created_at,
       c.updated_at,
-      COUNT(p.id) AS product_count
+      COUNT(p.id)::int AS product_count
     FROM categories c
     LEFT JOIN products p ON p.category_id = c.id
-    WHERE c.id = ?
+    WHERE c.id = $1
     GROUP BY c.id
     `,
     [id]
@@ -62,8 +61,8 @@ function getCategoryById(req, res) {
     return res.status(404).json({ message: 'Categoría no encontrada.' });
   }
 
-  const products = queryAll(
-    'SELECT id, sku, name, price, stock FROM products WHERE category_id = ? ORDER BY name ASC',
+  const products = await queryAll(
+    'SELECT id, sku, name, price::float AS price, stock FROM products WHERE category_id = $1 ORDER BY name ASC',
     [id]
   );
 
@@ -73,7 +72,7 @@ function getCategoryById(req, res) {
 /**
  * Creates a new category.
  */
-function createCategory(req, res) {
+async function createCategory(req, res) {
   const { name, description = '', status = 'activa' } = req.body || {};
 
   if (!name || !String(name).trim()) {
@@ -83,32 +82,32 @@ function createCategory(req, res) {
   const cleanName = String(name).trim();
   const cleanStatus = status === 'inactiva' ? 'inactiva' : 'activa';
 
-  const duplicate = queryOne('SELECT id FROM categories WHERE LOWER(name) = ?', [
-    cleanName.toLowerCase(),
-  ]);
+  const duplicate = await queryOne(
+    'SELECT id FROM categories WHERE LOWER(name) = $1',
+    [cleanName.toLowerCase()]
+  );
   if (duplicate) {
     return res.status(409).json({ message: 'Ya existe una categoría con ese nombre.' });
   }
 
-  const result = execute(
-    'INSERT INTO categories (name, description, status) VALUES (?, ?, ?)',
+  const result = await execute(
+    'INSERT INTO categories (name, description, status) VALUES ($1, $2, $3) RETURNING *',
     [cleanName, String(description).trim(), cleanStatus]
   );
 
-  const created = queryOne('SELECT * FROM categories WHERE id = ?', [result.lastInsertRowid]);
-  return res.status(201).json(created);
+  return res.status(201).json(result.rows[0]);
 }
 
 /**
  * Updates an existing category by ID.
  */
-function updateCategory(req, res) {
+async function updateCategory(req, res) {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ message: 'ID de categoría inválido.' });
   }
 
-  const existing = queryOne('SELECT * FROM categories WHERE id = ?', [id]);
+  const existing = await queryOne('SELECT * FROM categories WHERE id = $1', [id]);
   if (!existing) {
     return res.status(404).json({ message: 'Categoría no encontrada.' });
   }
@@ -120,8 +119,8 @@ function updateCategory(req, res) {
     return res.status(400).json({ message: 'El nombre de la categoría no puede estar vacío.' });
   }
 
-  const duplicate = queryOne(
-    'SELECT id FROM categories WHERE LOWER(name) = ? AND id != ?',
+  const duplicate = await queryOne(
+    'SELECT id FROM categories WHERE LOWER(name) = $1 AND id != $2',
     [cleanName.toLowerCase(), id]
   );
   if (duplicate) {
@@ -133,33 +132,33 @@ function updateCategory(req, res) {
   const cleanStatus =
     status !== undefined ? (status === 'inactiva' ? 'inactiva' : 'activa') : existing.status;
 
-  execute(
+  const result = await execute(
     `UPDATE categories
-     SET name = ?, description = ?, status = ?, updated_at = datetime('now')
-     WHERE id = ?`,
+     SET name = $1, description = $2, status = $3, updated_at = NOW()
+     WHERE id = $4
+     RETURNING *`,
     [cleanName, cleanDescription, cleanStatus, id]
   );
 
-  const updated = queryOne('SELECT * FROM categories WHERE id = ?', [id]);
-  return res.json(updated);
+  return res.json(result.rows[0]);
 }
 
 /**
  * Deletes a category if it has no associated products.
  */
-function deleteCategory(req, res) {
+async function deleteCategory(req, res) {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ message: 'ID de categoría inválido.' });
   }
 
-  const existing = queryOne('SELECT * FROM categories WHERE id = ?', [id]);
+  const existing = await queryOne('SELECT * FROM categories WHERE id = $1', [id]);
   if (!existing) {
     return res.status(404).json({ message: 'Categoría no encontrada.' });
   }
 
-  const productCount = queryOne(
-    'SELECT COUNT(*) AS count FROM products WHERE category_id = ?',
+  const productCount = await queryOne(
+    'SELECT COUNT(*)::int AS count FROM products WHERE category_id = $1',
     [id]
   );
   if (productCount && productCount.count > 0) {
@@ -168,7 +167,7 @@ function deleteCategory(req, res) {
     });
   }
 
-  execute('DELETE FROM categories WHERE id = ?', [id]);
+  await execute('DELETE FROM categories WHERE id = $1', [id]);
   return res.json({ message: 'Categoría eliminada correctamente.', id });
 }
 

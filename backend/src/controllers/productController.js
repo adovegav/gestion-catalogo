@@ -3,7 +3,7 @@ const { queryAll, queryOne, execute } = require('../database/db');
 /**
  * Lists all products with their category name, supporting search and categoryId filters.
  */
-function listProducts(req, res) {
+async function listProducts(req, res) {
   const { categoryId, search } = req.query || {};
   const conditions = [];
   const params = [];
@@ -11,20 +11,22 @@ function listProducts(req, res) {
   if (categoryId) {
     const parsedCatId = Number(categoryId);
     if (Number.isInteger(parsedCatId) && parsedCatId > 0) {
-      conditions.push('p.category_id = ?');
       params.push(parsedCatId);
+      conditions.push(`p.category_id = $${params.length}`);
     }
   }
 
   if (search && String(search).trim()) {
-    const pattern = `%${String(search).trim().toLowerCase()}%`;
-    conditions.push('(LOWER(p.name) LIKE ? OR LOWER(p.sku) LIKE ? OR LOWER(c.name) LIKE ?)');
-    params.push(pattern, pattern, pattern);
+    params.push(`%${String(search).trim().toLowerCase()}%`);
+    const idx = params.length;
+    conditions.push(
+      `(LOWER(p.name) LIKE $${idx} OR LOWER(p.sku) LIKE $${idx} OR LOWER(c.name) LIKE $${idx})`
+    );
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  const products = queryAll(
+  const products = await queryAll(
     `
     SELECT
       p.id,
@@ -33,7 +35,7 @@ function listProducts(req, res) {
       p.sku,
       p.name,
       p.description,
-      p.price,
+      p.price::float AS price,
       p.stock,
       p.created_at,
       p.updated_at
@@ -51,13 +53,13 @@ function listProducts(req, res) {
 /**
  * Returns a single product by ID with its category details.
  */
-function getProductById(req, res) {
+async function getProductById(req, res) {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ message: 'ID de producto inválido.' });
   }
 
-  const product = queryOne(
+  const product = await queryOne(
     `
     SELECT
       p.id,
@@ -66,13 +68,13 @@ function getProductById(req, res) {
       p.sku,
       p.name,
       p.description,
-      p.price,
+      p.price::float AS price,
       p.stock,
       p.created_at,
       p.updated_at
     FROM products p
     INNER JOIN categories c ON c.id = p.category_id
-    WHERE p.id = ?
+    WHERE p.id = $1
     `,
     [id]
   );
@@ -124,34 +126,36 @@ function validateProductPayload(body) {
 /**
  * Creates a new product linked to an existing category.
  */
-function createProduct(req, res) {
+async function createProduct(req, res) {
   const { error, data } = validateProductPayload(req.body);
   if (error) {
     return res.status(400).json({ message: error });
   }
 
-  const category = queryOne('SELECT id FROM categories WHERE id = ?', [data.categoryId]);
+  const category = await queryOne('SELECT id FROM categories WHERE id = $1', [data.categoryId]);
   if (!category) {
     return res.status(404).json({ message: 'La categoría seleccionada no existe.' });
   }
 
-  const existingSku = queryOne('SELECT id FROM products WHERE UPPER(sku) = ?', [data.sku]);
+  const existingSku = await queryOne('SELECT id FROM products WHERE UPPER(sku) = $1', [data.sku]);
   if (existingSku) {
     return res.status(409).json({ message: `Ya existe un producto con el SKU "${data.sku}".` });
   }
 
-  const result = execute(
+  const inserted = await execute(
     `INSERT INTO products (category_id, sku, name, description, price, stock)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id`,
     [data.categoryId, data.sku, data.name, data.description, data.price, data.stock]
   );
 
-  const created = queryOne(
-    `SELECT p.*, c.name AS category_name
+  const created = await queryOne(
+    `SELECT p.id, p.category_id, c.name AS category_name, p.sku, p.name, p.description,
+            p.price::float AS price, p.stock, p.created_at, p.updated_at
      FROM products p
      INNER JOIN categories c ON c.id = p.category_id
-     WHERE p.id = ?`,
-    [result.lastInsertRowid]
+     WHERE p.id = $1`,
+    [inserted.rows[0].id]
   );
 
   return res.status(201).json(created);
@@ -160,13 +164,13 @@ function createProduct(req, res) {
 /**
  * Updates an existing product by ID.
  */
-function updateProduct(req, res) {
+async function updateProduct(req, res) {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ message: 'ID de producto inválido.' });
   }
 
-  const existing = queryOne('SELECT * FROM products WHERE id = ?', [id]);
+  const existing = await queryOne('SELECT * FROM products WHERE id = $1', [id]);
   if (!existing) {
     return res.status(404).json({ message: 'Producto no encontrado.' });
   }
@@ -185,31 +189,32 @@ function updateProduct(req, res) {
     return res.status(400).json({ message: error });
   }
 
-  const category = queryOne('SELECT id FROM categories WHERE id = ?', [data.categoryId]);
+  const category = await queryOne('SELECT id FROM categories WHERE id = $1', [data.categoryId]);
   if (!category) {
     return res.status(404).json({ message: 'La categoría seleccionada no existe.' });
   }
 
-  const duplicateSku = queryOne(
-    'SELECT id FROM products WHERE UPPER(sku) = ? AND id != ?',
+  const duplicateSku = await queryOne(
+    'SELECT id FROM products WHERE UPPER(sku) = $1 AND id != $2',
     [data.sku, id]
   );
   if (duplicateSku) {
     return res.status(409).json({ message: `Otro producto ya utiliza el SKU "${data.sku}".` });
   }
 
-  execute(
+  await execute(
     `UPDATE products
-     SET category_id = ?, sku = ?, name = ?, description = ?, price = ?, stock = ?, updated_at = datetime('now')
-     WHERE id = ?`,
+     SET category_id = $1, sku = $2, name = $3, description = $4, price = $5, stock = $6, updated_at = NOW()
+     WHERE id = $7`,
     [data.categoryId, data.sku, data.name, data.description, data.price, data.stock, id]
   );
 
-  const updated = queryOne(
-    `SELECT p.*, c.name AS category_name
+  const updated = await queryOne(
+    `SELECT p.id, p.category_id, c.name AS category_name, p.sku, p.name, p.description,
+            p.price::float AS price, p.stock, p.created_at, p.updated_at
      FROM products p
      INNER JOIN categories c ON c.id = p.category_id
-     WHERE p.id = ?`,
+     WHERE p.id = $1`,
     [id]
   );
 
@@ -219,18 +224,18 @@ function updateProduct(req, res) {
 /**
  * Deletes a product by ID.
  */
-function deleteProduct(req, res) {
+async function deleteProduct(req, res) {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ message: 'ID de producto inválido.' });
   }
 
-  const existing = queryOne('SELECT id, name FROM products WHERE id = ?', [id]);
+  const existing = await queryOne('SELECT id, name FROM products WHERE id = $1', [id]);
   if (!existing) {
     return res.status(404).json({ message: 'Producto no encontrado.' });
   }
 
-  execute('DELETE FROM products WHERE id = ?', [id]);
+  await execute('DELETE FROM products WHERE id = $1', [id]);
   return res.json({ message: 'Producto eliminado correctamente.', id });
 }
 
